@@ -2,10 +2,14 @@
  * Vue 3 bindings for Inertia Unplugged.
  *
  * Composables only, and unstyled: they hand back reactive state and leave
- * the markup to the app. The local pages module needs no binding at all; it
+ * the markup to the app. `useOfflineForm` drives an Inertia `useForm()`
+ * instance, so this entry point needs `@inertiajs/core` (one copy, as ever). The local pages module needs no binding at all; it
  * plugs into `createInertiaApp` from `@inertiajs/vue3` as it is.
  */
-import { type Ref } from 'vue';
+import { type VisitOptions } from '@inertiajs/core';
+import { type Ref, type ShallowRef } from 'vue';
+import type { StalePage, StoredPages } from '../offline/pages.js';
+import { type ConflictRule, type QueuedSave, type QueueSnapshot, type SaveMethod, type SaveQueue, type SaveState } from '../offline/queue.js';
 import { type OnlineTarget } from '../pwa/online.js';
 import { type InstallOutcome, type InstallTarget } from '../pwa/install-prompt.js';
 /**
@@ -29,3 +33,91 @@ export interface UseInstallPrompt {
  * Both calls share one watcher.
  */
 export declare function useInstallPrompt(target?: InstallTarget): UseInstallPrompt;
+/**
+ * The save queue's state, for a status pill: `pending`, `syncing`, `failed`,
+ * `conflicted`, every save, and whether it survives a reload (`durable`).
+ */
+export declare function useOfflineQueue(saves: SaveQueue): Readonly<ShallowRef<QueueSnapshot>>;
+/**
+ * The page on screen, when it is a stored copy rather than the server's:
+ * `{ url, savedAt }`, or `null`. Use it for a "Saved copy from 9:40" banner.
+ */
+export declare function useStalePage(pages: StoredPages | null): Readonly<ShallowRef<StalePage | null>>;
+/** The parts of an Inertia `useForm()` this reads and drives. */
+export interface OfflineFormTarget<T extends object> {
+    data(): T;
+    transform(callback: (data: T) => object): unknown;
+    submit(method: SaveMethod, url: string, options?: Partial<VisitOptions>): void;
+    defaults(fields?: Partial<T>): unknown;
+    clearErrors(...fields: string[]): unknown;
+}
+export interface OfflineFormOptions<T extends object> {
+    /** The queue, `createOffline().saves`. */
+    saves: SaveQueue;
+    /** Names this form across reloads, such as `note:12`. One queue entry per key at a time. */
+    key: string;
+    /** The version of the record the form edits, read from the page's props. */
+    base?: () => string | number | null;
+    /**
+     * The request body for the form's fields, read at send time. Put the
+     * version in here (`{ ...fields, version: props.note.version }`), so a
+     * "keep mine" resend goes at the version now on the server.
+     */
+    data?: (fields: T) => Record<string, unknown>;
+    /** How this server says "changed since you loaded it". Default: 409, or an error named `conflict`. */
+    conflict?: Partial<ConflictRule>;
+    /** The server's copy as form fields, from the page's props. Used by `takeTheirs()` and `edit()`. */
+    fresh?: () => T;
+    /** Fetch the server's copy again. Default `router.reload()`. */
+    reload?: () => Promise<void>;
+    /** Called when a queued save of this form reaches the server. Default: reload the page. */
+    onSynced?: (save: QueuedSave) => void;
+}
+export interface OfflineVisitOptions extends Partial<VisitOptions> {
+    /** Called when the save went to the queue instead of the server. */
+    onQueued?: (save: QueuedSave) => void;
+}
+export interface UseOfflineForm<T extends object> {
+    /** Save: straight to the server when it can, into the queue when it can't. */
+    submit(method: SaveMethod, url: string, options?: OfflineVisitOptions): void;
+    /** This form's newest queued save, or `null` when nothing is waiting. */
+    save: Readonly<ShallowRef<QueuedSave | null>>;
+    /** Its state: `pending`, `syncing`, `conflict`, `failed`, or `null`. */
+    state: Readonly<Ref<SaveState | null>>;
+    /** When a queued save of this form last reached the server. */
+    synced: Readonly<Ref<string | null>>;
+    /** Conflict: fetch the server's copy, then send mine again at its version. */
+    keepMine(): Promise<void>;
+    /** Conflict: drop mine and show the server's copy. */
+    takeTheirs(): Promise<void>;
+    /** Conflict: fetch the server's copy, put my edits back in the form, and let the person save again. */
+    edit(): Promise<void>;
+    /** Failed: send it again as it is, such as after signing back in. */
+    retry(): Promise<void>;
+}
+/**
+ * An Inertia form whose saves survive having no network.
+ *
+ * ```ts
+ * const form = useForm({ title: props.note.title, body: props.note.body })
+ * const offline = useOfflineForm(form, {
+ *     saves,
+ *     key: `note:${props.note.id}`,
+ *     base: () => props.note.version,
+ *     data: (fields) => ({ ...fields, version: props.note.version }),
+ *     fresh: () => ({ title: props.note.title, body: props.note.body }),
+ * })
+ *
+ * offline.submit('put', `/notes/${props.note.id}`)
+ * ```
+ *
+ * Online, `submit()` is `form.submit()`. Offline, or when the request finds
+ * no network, or when this form already has a save waiting (so saves stay
+ * in order), the save goes into the queue. A conflict answered online is
+ * held in the queue too, so there is one place to choose.
+ *
+ * When the form opens with a save of its own still waiting, its fields go
+ * back into the form, so a reload shows the person's edits, not the older
+ * copy on the server.
+ */
+export declare function useOfflineForm<T extends object>(form: OfflineFormTarget<T>, options: OfflineFormOptions<T>): UseOfflineForm<T>;

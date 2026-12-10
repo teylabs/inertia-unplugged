@@ -8,6 +8,8 @@ export interface Note {
     body: string;
     tag: string;
     updatedAt: string;
+    /** Bumped on every save: what a queued save checks it was made from. */
+    version: number;
 }
 
 const KEY = 'inertia-unplugged-demo:notes';
@@ -19,6 +21,7 @@ const SEED: Note[] = [
         body: 'Grey heron, standing in the reeds for twenty minutes before it struck. Water still and cold; mist lifting by 8:10.',
         tag: 'birds',
         updatedAt: '2026-11-02T08:14:00Z',
+        version: 1,
     },
     {
         id: 'n2',
@@ -26,6 +29,7 @@ const SEED: Note[] = [
         body: 'Forty-one sword ferns between the two marker posts. Last spring it was thirty-four. The new growth is mostly under the fallen cedar.',
         tag: 'plants',
         updatedAt: '2026-11-05T15:40:00Z',
+        version: 1,
     },
     {
         id: 'n3',
@@ -33,6 +37,7 @@ const SEED: Note[] = [
         body: 'About two metres of the lower trail slumped after the storm. Passable on foot, not with a cart. Flag it for the volunteer crew.',
         tag: 'trails',
         updatedAt: '2026-11-09T11:02:00Z',
+        version: 1,
     },
     {
         id: 'n4',
@@ -40,6 +45,7 @@ const SEED: Note[] = [
         body: 'Pileated woodpecker drumming on the dead alder by the boardwalk. Three bursts, a minute apart. Rectangular holes, fresh chips below.',
         tag: 'birds',
         updatedAt: '2026-11-12T07:55:00Z',
+        version: 1,
     },
 ];
 
@@ -53,12 +59,14 @@ export function findNote(id: string): Note | undefined {
     return allNotes().find((note) => note.id === id);
 }
 
-export function saveNote(note: Omit<Note, 'id' | 'updatedAt'> & { id?: string }): Note {
+export function saveNote(note: Omit<Note, 'id' | 'updatedAt' | 'version'> & { id?: string }): Note {
     const notes = allNotes();
+    const before = notes.find((existing) => existing.id === note.id);
     const saved: Note = {
         ...note,
         id: note.id ?? `n${String(Date.now())}`,
         updatedAt: new Date().toISOString(),
+        version: (before?.version ?? 0) + 1,
     };
     const index = notes.findIndex((existing) => existing.id === saved.id);
 
@@ -75,4 +83,18 @@ export function saveNote(note: Omit<Note, 'id' | 'updatedAt'> & { id?: string })
 
 export function resetNotes(): void {
     localStorage.removeItem(KEY);
+}
+
+/**
+ * The demo's "someone else saved this on another device": the server copy
+ * changes and its version moves on, while this tab still holds the old one.
+ */
+export function changeOnServer(id: string): Note | undefined {
+    const note = findNote(id);
+
+    if (note === undefined) {
+        return undefined;
+    }
+
+    return saveNote({ ...note, body: `${note.body}\n\nChecked again from the office: still there.` });
 }

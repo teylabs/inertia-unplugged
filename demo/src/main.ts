@@ -8,6 +8,7 @@ import {
 } from '@teylabs/inertia-unplugged';
 import type { DefineComponent } from 'vue';
 import Layout from './components/Layout.vue';
+import { behindSwitch, offline } from './offline';
 import { routes } from './routes';
 import './style.css';
 
@@ -16,14 +17,15 @@ watchInstallPrompt();
 
 const client = new LocalHttpClient({
     router: routes,
-    version: 'demo-2',
+    version: 'demo-3',
     onMiss: ({ url }) => ({ kind: 'page', component: 'NotFound', props: { path: new URL(url, location.origin).pathname } }),
 });
 
 await createInertiaApp({
     // The cold load: answered locally, before first paint. No server.
     page: await initialPage(client, location.pathname + location.search),
-    http: asHttpClient(client),
+    // Stored pages and queued saves wrap the client Inertia uses.
+    http: offline.wrap(behindSwitch(asHttpClient(client))),
     resolve: async (name) => {
         const pages = import.meta.glob<{ default: DefineComponent }>('./pages/**/*.vue');
 

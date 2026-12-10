@@ -6,11 +6,11 @@ Going offline has always meant a lot of friction: a service worker, a web manife
 
 > **Status: experiment.** The API may change between 0.x releases. It isn't on npm yet; install it from GitHub (see [Install](#install)).
 
-| Online | Offline, after an edit |
+| Online | A queued save that met a newer server copy |
 | --- | --- |
-| ![The demo online](docs/demo-online.png) | ![The same demo with the network off, after an offline edit](docs/demo-offline.png) |
+| ![The demo online](docs/demo-online.png) | ![An edit made offline, held because the note changed on the server, with the choice to keep mine, take theirs or edit](docs/demo-conflict.png) |
 
-The screenshots show the [demo](#the-demo): real Inertia pages with no server. In the second one the network is off, the page was cold-loaded from the service worker, and the edit was saved locally.
+The screenshots show the [demo](#the-demo): real Inertia pages with no server. In the second, a note was edited offline, changed on the "server" meanwhile, and the edit came back online as a conflict that waits for a choice instead of overwriting.
 
 ## What "offline-friendly" covers
 
@@ -20,21 +20,26 @@ The screenshots show the [demo](#the-demo): real Inertia pages with no server. I
 | **Install prompt.** Offer "Install app" from your own button (`useInstallPrompt()`), with a documented manifest snippet. | ✅ Part 1 |
 | **Online/offline indicator.** `useOnline()`, a reactive flag for a status pill or a disabled button. | ✅ Part 1 |
 | **Fully local pages.** For apps that write handlers: the Inertia server protocol answered in the browser from a local store. `<Link>`, `useForm`, validation errors and redirects all work unchanged. | ✅ Part 1 |
-| **Offline reads of pages already visited.** Revisit a page you saw online and get its last copy, clearly marked as stale. | Coming in part 2 |
-| **Queued saves that sync later.** A form submitted offline is kept and sent when the network returns. | Coming in part 2 |
-| **Version conflicts that never silently overwrite.** A queued save that meets a newer server copy is held for the person to resolve. | Coming in part 2 |
+| **Offline reads of pages already visited.** Revisit a page you saw online and get its last copy, clearly marked as stale. Per page, with rules for what is kept and when it's cleared. | ✅ Part 2 |
+| **Queued saves that sync later.** A form submitted offline is kept in IndexedDB with its base version and an intent key, and sent in order when the network returns, across reloads. | ✅ Part 2 |
+| **Version conflicts that never silently overwrite.** A queued save that meets a newer server copy is held, unsent, for the person to choose: keep mine, take theirs, or edit. | ✅ Part 2 |
 
 ## What it doesn't cover
 
 - **No "whole app works offline" switch.** You opt in per page or per form, because each one needs a decision about stale data and writes.
 - **Pages you never visited don't work offline** unless you write local handlers for them.
 - **No server-side logic runs offline.** Authorisation, emails, payments and anything else your backend does happen when the save reaches the server, not before.
-- **No user data in the shell cache.** The service worker never caches Inertia responses. Offline reads of visited pages (part 2) are a separate feature with explicit staleness rules.
+- **No user data in the shell cache.** The service worker never caches Inertia responses. Offline reads of visited pages are a separate feature, in the page, with explicit staleness rules.
+- **No sign-in or CSRF refresh before a replay.** A queued save is sent with the session the browser has when the network returns. If the session expired (Laravel answers 419, or the replay lands on a sign-in page), the save is marked failed with that reason and kept; the person signs in and presses retry. The package doesn't sign anyone in or fetch a fresh token for you.
+- **Not exactly-once.** If the network drops after the server applied a save but before the answer arrived, the save is sent again with the same `Idempotency-Key`. A server that honours the key, or checks a version, handles that; one that does neither may apply it twice.
+- **Storage can be evicted.** Safari deletes a site's storage after about seven days without a visit unless the site is installed to the home screen, and any browser may clear it under storage pressure. Queued saves and stored pages go with it. Where IndexedDB is refused outright (some private windows), the queue runs in memory and says so (`durable: false`).
+- **No file uploads in the queue.** Saves are stored as JSON. A form carrying a `File` should stay online-only.
+- **No server-side effects are queued on purpose.** Anything that reaches another person (sending, paying, emailing) should stay online-only; queue edits, not actions.
 
 ## Install
 
 ```sh
-npm install github:teylabs/inertia-unplugged#v0.1.0
+npm install github:teylabs/inertia-unplugged#v0.2.0
 ```
 
 The package name is `@teylabs/inertia-unplugged`. Built JavaScript (`dist/`) is committed, so a git install needs no build step and works with `ignore-scripts=true`. Peer dependencies: `@inertiajs/core` 3.x and, for the Vue adapter, `vue` 3.4 or later.
@@ -43,8 +48,8 @@ The package name is `@teylabs/inertia-unplugged`. Built JavaScript (`dist/`) is 
 
 | Entry point | What's in it |
 | --- | --- |
-| `@teylabs/inertia-unplugged` | Local pages, and the page-side PWA helpers (`registerServiceWorker`, `onlineStatus`, `watchInstallPrompt`). Framework-agnostic. |
-| `@teylabs/inertia-unplugged/vue` | `useOnline()`, `useInstallPrompt()`. |
+| `@teylabs/inertia-unplugged` | Local pages, offline reads and queued saves (`createOffline`), and the page-side PWA helpers (`registerServiceWorker`, `onlineStatus`, `watchInstallPrompt`). Framework-agnostic. |
+| `@teylabs/inertia-unplugged/vue` | `useOnline()`, `useInstallPrompt()`, `useOfflineForm()`, `useOfflineQueue()`, `useStalePage()`. |
 | `@teylabs/inertia-unplugged/service-worker` | `serveAppShell()`, for code that runs inside the service worker. |
 | `@teylabs/inertia-unplugged/codegen` | The page map generator, also the `inertia-unplugged-codegen` bin. |
 
@@ -162,9 +167,112 @@ return errors({ title: 'Give the note a title.' }, '/notes/create')
 
 This is a known rough edge. A follow-up will make the default follow the page the visit came from.
 
+## Step 3: offline reads and queued saves
+
+Both features wrap the HTTP client Inertia already uses, in the page. Set them up once, in the entry file, **before** `createInertiaApp()`:
+
+```ts
+// offline.ts
+import { createOffline } from '@teylabs/inertia-unplugged'
+
+export const offline = createOffline({
+    // Whose data a page holds. Stored pages are wiped when it changes, and
+    // queued saves are only sent while the same person is signed in.
+    scope: (page) => page.props.auth?.user?.id,
+    // The pages worth reading offline. Leave `pages` out to keep none.
+    pages: { keep: ['Notes/Index', 'Notes/Show', /^Jobs\//] },
+})
+```
+
+```ts
+// app.ts
+import { xhrHttpClient } from '@inertiajs/core'
+import { offline } from './offline'
+
+await createInertiaApp({
+    http: offline.wrap(xhrHttpClient), // queued saves replay through it too, with its XSRF header
+    // ...
+})
+```
+
+### Offline reads of visited pages
+
+When a visit to a kept page finds no network, the last copy of that URL comes back instead, and `useStalePage()` says so:
+
+```vue
+<script setup lang="ts">
+import { useStalePage } from '@teylabs/inertia-unplugged/vue'
+import { offline } from './offline'
+
+const stale = useStalePage(offline.pages)
+</script>
+
+<template>
+    <p v-if="stale">You're offline. This is the copy from {{ new Date(stale.savedAt).toLocaleTimeString() }}.</p>
+</template>
+```
+
+The rules, all of them:
+
+| | |
+| --- | --- |
+| **What is kept** | Pages whose component is in `keep`, after a real visit returned them. Never a prefetch, never a page carrying validation errors, never while `scope` is empty (signed out). One copy per URL (path and query), replaced by each newer visit; deferred props that load afterwards are folded in. |
+| **How much** | At most `maxEntries` copies (default 50), none older than `maxAge` (default 7 days). |
+| **When it's served** | Only for a GET visit that failed with no answer. A server error (a 500, a 403) is never papered over with an old copy. |
+| **When it's cleared** | When a page comes back with another `scope` (a different person) or none (signed out); when a page comes back with another asset version (a new deploy); and when you call `offline.signOut()`, which you should do in your sign-out handler. |
+| **Where** | IndexedDB, `inertia-unplugged:pages`. The shell service worker still never caches an Inertia response. |
+
+### Queued saves
+
+`useOfflineForm()` drives an ordinary `useForm()`. Online it submits as usual. With no network, or when the request gets no answer, the save goes into the queue instead:
+
+```ts
+import { useForm } from '@inertiajs/vue3'
+import { useOfflineForm } from '@teylabs/inertia-unplugged/vue'
+
+const props = defineProps<{ note: Note }>()
+const fields = (note: Note) => ({ title: note.title, body: note.body })
+const form = useForm(fields(props.note))
+
+const save = useOfflineForm(form, {
+    saves: offline.saves,
+    key: `note:${props.note.id}`,              // one queue entry per form
+    base: () => props.note.version,            // the version this edit started from
+    data: (f) => ({ ...f, version: props.note.version }), // the body, read at send time
+    fresh: () => fields(props.note),           // the server's copy, for "take theirs" and "edit"
+})
+
+save.submit('put', `/notes/${props.note.id}`)
+```
+
+Each queued save is written to IndexedDB with its base version and an intent key, sent as `Idempotency-Key`. When the network returns, saves go out one at a time, oldest first, as Inertia requests through the wrapped client. They survive a reload: reopening the form puts the waiting edit back into it. One tab sends at a time (Web Locks). A newer edit of a form whose save hasn't gone yet replaces it in place.
+
+`useOfflineQueue(offline.saves)` gives the state for a status pill: `pending`, `syncing`, `failed`, `conflicted`, every save, and `durable`.
+
+### Conflicts: never a silent overwrite
+
+A queued save that meets a newer server copy stays in the queue, unsent, with `state: 'conflict'`, and so does every later save of the same form. Saves of other forms carry on. The form offers three ways out:
+
+- `save.keepMine()` fetches the server's copy, then sends my edit again at the version now on the server.
+- `save.takeTheirs()` drops my edit and shows the server's copy.
+- `save.edit()` fetches the server's copy as the form's starting point and puts my edit back in the fields, so the person can merge by hand and save.
+
+What counts as a conflict is configurable per form, because servers say it differently. The default is an HTTP **409**, or an Inertia validation error named **`conflict`** (in any error bag):
+
+```ts
+useOfflineForm(form, {
+    // ...
+    conflict: { status: [], errors: ['stale_write'] }, // a Laravel app that redirects back with errors.stale_write
+})
+```
+
+Anything else the server refuses is `failed`, kept with its reason for `save.retry()` or a discard: validation errors, other 4xx and 5xx, a 419 or a sign-in page (the session expired). A 409 carrying `X-Inertia-Location` is Inertia's asset-version mismatch on the page after the save, so the save counts as landed.
+
+For a page that needs its own handling, the queue is plain JavaScript: `offline.saves.enqueue()`, `flush()`, `resend()`, `retry()`, `discard()`, `forKey()`, `subscribe()` and `onSettled()`.
+
 ## The demo
 
-`demo/` is a static Vite + Vue app, "Field Notes", with invented sample data in `localStorage` and no server. Every screen is a real Inertia page answered by local pages, and a one-line service worker makes it open offline.
+`demo/` is a static Vite + Vue app, "Field Notes", with invented sample data in `localStorage` and no server. Every screen is a real Inertia page answered by local pages, and a one-line service worker makes it open offline. A **Go offline** switch stands in for losing the network, and each note's edit page has a **Change this note on the server** control that stands in for someone else's save.
 
 ```sh
 npm ci
@@ -172,7 +280,11 @@ npm run demo:build
 npx vite preview demo
 ```
 
-Open it, then turn the network off in devtools and reload any URL, edit a note, or filter by tag.
+Open a note, then its edit page. Press **Go offline**, go back to the note (a saved copy, marked stale), edit it and save (it waits on the device, through a reload too). Press **Change this note on the server**, then **Go online**: the save comes back as a conflict. Choose.
+
+| Stale copy | Waiting save | Conflict | Resolved (keep mine) |
+| --- | --- | --- | --- |
+| ![](docs/demo-stale.png) | ![](docs/demo-queued.png) | ![](docs/demo-conflict.png) | ![](docs/demo-resolved.png) |
 
 ## Naming
 
