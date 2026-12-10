@@ -1,0 +1,15 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "types": ["vite/client"],
+        "jsx": "preserve",
+        "paths": {
+            "@teylabs/inertia-unplugged": ["../src/index.ts"],
+            "@teylabs/inertia-unplugged/vue": ["../src/vue/index.ts"],
+            "@teylabs/inertia-unplugged/service-worker": ["../src/service-worker/index.ts"]
+        }
+    },
+    "include": ["src", "env.d.ts"],
+    "exclude": ["src/sw.ts"]
+}
