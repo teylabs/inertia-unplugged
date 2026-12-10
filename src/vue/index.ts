@@ -14,6 +14,7 @@ import {
     type ConflictRule,
     type QueuedSave,
     type QueueSnapshot,
+    type RebaseRule,
     type SaveMethod,
     type SaveProblem,
     type SaveQueue,
@@ -128,6 +129,13 @@ export interface OfflineFormOptions<T extends object> {
     data?: (fields: T) => Record<string, unknown>;
     /** How this server says "changed since you loaded it". Default: 409, or an error named `conflict`. */
     conflict?: Partial<ConflictRule>;
+    /**
+     * Where the version is in the page a save answers with, and in the body,
+     * such as `{ from: 'note.version', field: 'version' }`. An edit queued
+     * while an earlier save of this form is still on its way then goes at the
+     * version that save brought back, not as a false conflict.
+     */
+    rebase?: RebaseRule;
     /** The server's copy as form fields, from the page's props. Used by `takeTheirs()` and `edit()`. */
     fresh?: () => T;
     /** Fetch the server's copy again. Default `router.reload()`. */
@@ -236,6 +244,7 @@ export function useOfflineForm<T extends object>(
             fields: fields as Record<string, unknown>,
             base: options.base?.() ?? null,
             conflict: rule,
+            ...(options.rebase === undefined ? {} : { rebase: options.rebase }),
             ...(held === undefined ? {} : { held }),
         });
 

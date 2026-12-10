@@ -127,6 +127,7 @@ export function useOfflineForm(form, options) {
         fields: fields,
         base: options.base?.() ?? null,
         conflict: rule,
+        ...(options.rebase === undefined ? {} : { rebase: options.rebase }),
         ...(held === undefined ? {} : { held }),
     });
     const resolveWith = async (work) => {
