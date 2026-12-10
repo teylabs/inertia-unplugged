@@ -59,6 +59,22 @@ export interface ConflictRule {
 
 export const defaultConflictRule: ConflictRule = { status: [409], errors: ['conflict'] };
 
+/**
+ * Where a landed save's new version is, so the next queued save of the same
+ * form goes at it. Plain data, stored with each save.
+ *
+ * A save queued while an earlier one of the same form is still unsent or on
+ * the wire was made at the version the earlier one started from. Without
+ * this, it reaches the server at that old version and comes back as a
+ * conflict the person didn't cause.
+ */
+export interface RebaseRule {
+    /** Dot path to the new version in the props of the page the save answered with, such as `note.version`. */
+    from: string;
+    /** Dot path to the version in the request body, such as `version` or `lock_version`. */
+    field: string;
+}
+
 export interface SaveProblem {
     /** `validation`: the page came back with errors. `http`: a 4xx or 5xx. `signed-out`: the replay landed on a page with no signed-in scope. `error`: anything else. */
     reason: 'conflict' | 'validation' | 'http' | 'signed-out' | 'error';
@@ -81,6 +97,8 @@ export interface QueuedSave {
     fields?: Record<string, unknown>;
     /** The version of the record the edit was made from. */
     base: string | number | null;
+    /** How to move the next save of this form onto the version this one brings back. */
+    rebase?: RebaseRule;
     /** The page the form was on, for a "resolve" link. */
     page: string | null;
     conflict: ConflictRule;
@@ -102,6 +120,8 @@ export interface SaveInput {
     fields?: Record<string, unknown>;
     base?: string | number | null;
     conflict?: Partial<ConflictRule>;
+    /** Move the next save of this form onto the version this one brings back. See `RebaseRule`. */
+    rebase?: RebaseRule;
     /**
      * Put the save straight into `conflict`, as when an online save came back
      * as one: the person chooses here too, rather than in a second UI.
@@ -460,6 +480,7 @@ export function saveQueue(options: SaveQueueOptions = {}): SaveQueue {
 
             if (result.outcome === 'synced') {
                 await remove(save.id);
+                await rebaseNext(save, result.page);
             } else {
                 Object.assign(save, result.save, { state: result.outcome });
                 held.add(save.key);
@@ -467,6 +488,22 @@ export function saveQueue(options: SaveQueueOptions = {}): SaveQueue {
             }
 
             settle({ ...result, save: { ...save } });
+        }
+    };
+
+    /** The next unsent save of the form goes at the version the landed one brought back. */
+    const rebaseNext = async (landed: QueuedSave, page: InertiaPage | null): Promise<void> => {
+        const rule = landed.rebase;
+        const version = rule === undefined || page === null ? undefined : read(page.props, rule.from);
+
+        if (rule === undefined || (typeof version !== 'number' && typeof version !== 'string')) {
+            return;
+        }
+
+        const next = saves.find((entry) => entry.key === landed.key && entry.state === 'pending');
+
+        if (next !== undefined) {
+            await persist({ ...next, base: version, data: write(next.data, (next.rebase ?? rule).field, version) });
         }
     };
 
@@ -577,6 +614,7 @@ export function saveQueue(options: SaveQueueOptions = {}): SaveQueue {
                     data: plain(input.data),
                     ...(input.fields === undefined ? {} : { fields: plain(input.fields) }),
                     base: input.base ?? null,
+                    ...(input.rebase === undefined ? {} : { rebase: input.rebase }),
                     page: currentPage()?.url ?? null,
                     conflict: rule(input.conflict),
                     scope,
@@ -650,6 +688,28 @@ export function saveQueue(options: SaveQueueOptions = {}): SaveQueue {
             changed();
         },
     };
+}
+
+function read(value: unknown, path: string): unknown {
+    return path
+        .split('.')
+        .reduce<unknown>((at, key) => (typeof at === 'object' && at !== null ? (at as Record<string, unknown>)[key] : undefined), value);
+}
+
+/** A copy of `data` with `path` set to `value`. */
+function write(data: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
+    const copy = plain(data);
+    const keys = path.split('.');
+    let at: Record<string, unknown> = copy;
+
+    for (const key of keys.slice(0, -1)) {
+        at[key] = typeof at[key] === 'object' && at[key] !== null ? at[key] : {};
+        at = at[key] as Record<string, unknown>;
+    }
+
+    at[keys.at(-1)!] = value;
+
+    return copy;
 }
 
 /**

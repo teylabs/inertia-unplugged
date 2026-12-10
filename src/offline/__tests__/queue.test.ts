@@ -275,3 +275,51 @@ describe('scope', () => {
         expect(saves.forKey('n3')[0]).toMatchObject({ state: 'pending', scope: '8' });
     });
 });
+
+describe('a save queued behind one on the wire', () => {
+    it('goes at the version the first one brought back, not as a false conflict', async () => {
+        // A server with a version check: a save at an old version is a conflict.
+        let version = 1;
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        const sent: HttpRequestLike[] = [];
+        const client: HttpClientLike = {
+            async request(config) {
+                sent.push(config);
+
+                if (sent.length === 1) {
+                    await gate;
+                }
+
+                const body = config.data as { version: number };
+
+                if (body.version !== version) {
+                    return page('Notes/Edit', { errors: { conflict: 'Changed.' }, note: { version } }, '/notes/n1/edit');
+                }
+
+                version += 1;
+
+                return page('Notes/Show', { note: { version } }, '/notes/n1');
+            },
+        };
+        const saves = queue(client, network(true), memoryStore());
+        const rebase = { from: 'note.version', field: 'version' };
+
+        await saves.enqueue({ ...edit('n1', 'Heron'), rebase });
+        // The first save is on the wire; the next edit queues behind it, at the same version.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(saves.forKey('n1')[0]!.state).toBe('syncing');
+        await saves.enqueue({ ...edit('n1', 'Grey heron'), rebase });
+
+        release();
+        await saves.flush();
+
+        expect(sent.map((request) => request.data)).toEqual([
+            { title: 'Heron', version: 1 },
+            { title: 'Grey heron', version: 2 },
+        ]);
+        expect(saves.snapshot).toMatchObject({ conflicted: 0, failed: 0, pending: 0 });
+        expect(version).toBe(3);
+    });
+});
+

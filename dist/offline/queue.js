@@ -235,6 +235,7 @@ export function saveQueue(options = {}) {
             }
             if (result.outcome === 'synced') {
                 await remove(save.id);
+                await rebaseNext(save, result.page);
             }
             else {
                 Object.assign(save, result.save, { state: result.outcome });
@@ -242,6 +243,18 @@ export function saveQueue(options = {}) {
                 await persist(save);
             }
             settle({ ...result, save: { ...save } });
+        }
+    };
+    /** The next unsent save of the form goes at the version the landed one brought back. */
+    const rebaseNext = async (landed, page) => {
+        const rule = landed.rebase;
+        const version = rule === undefined || page === null ? undefined : read(page.props, rule.from);
+        if (rule === undefined || (typeof version !== 'number' && typeof version !== 'string')) {
+            return;
+        }
+        const next = saves.find((entry) => entry.key === landed.key && entry.state === 'pending');
+        if (next !== undefined) {
+            await persist({ ...next, base: version, data: write(next.data, (next.rebase ?? rule).field, version) });
         }
     };
     const schedule = () => {
@@ -328,6 +341,7 @@ export function saveQueue(options = {}) {
                     data: plain(input.data),
                     ...(input.fields === undefined ? {} : { fields: plain(input.fields) }),
                     base: input.base ?? null,
+                    ...(input.rebase === undefined ? {} : { rebase: input.rebase }),
                     page: currentPage()?.url ?? null,
                     conflict: rule(input.conflict),
                     scope,
@@ -387,6 +401,23 @@ export function saveQueue(options = {}) {
             changed();
         },
     };
+}
+function read(value, path) {
+    return path
+        .split('.')
+        .reduce((at, key) => (typeof at === 'object' && at !== null ? at[key] : undefined), value);
+}
+/** A copy of `data` with `path` set to `value`. */
+function write(data, path, value) {
+    const copy = plain(data);
+    const keys = path.split('.');
+    let at = copy;
+    for (const key of keys.slice(0, -1)) {
+        at[key] = typeof at[key] === 'object' && at[key] !== null ? at[key] : {};
+        at = at[key];
+    }
+    at[keys.at(-1)] = value;
+    return copy;
 }
 /**
  * Validation errors as one flat map. Inertia sends an error bag's errors

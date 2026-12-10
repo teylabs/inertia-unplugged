@@ -39,7 +39,7 @@ The screenshots show the [demo](#the-demo): real Inertia pages with no server. I
 ## Install
 
 ```sh
-npm install github:teylabs/inertia-unplugged#v0.2.0
+npm install github:teylabs/inertia-unplugged#v0.2.1
 ```
 
 The package name is `@teylabs/inertia-unplugged`. Built JavaScript (`dist/`) is committed, so a git install needs no build step and works with `ignore-scripts=true`. Peer dependencies: `@inertiajs/core` 3.x and, for the Vue adapter, `vue` 3.4 or later.
@@ -240,12 +240,15 @@ const save = useOfflineForm(form, {
     base: () => props.note.version,            // the version this edit started from
     data: (f) => ({ ...f, version: props.note.version }), // the body, read at send time
     fresh: () => fields(props.note),           // the server's copy, for "take theirs" and "edit"
+    rebase: { from: 'note.version', field: 'version' }, // where a landed save's new version is
 })
 
 save.submit('put', `/notes/${props.note.id}`)
 ```
 
 Each queued save is written to IndexedDB with its base version and an intent key, sent as `Idempotency-Key`. When the network returns, saves go out one at a time, oldest first, as Inertia requests through the wrapped client. They survive a reload: reopening the form puts the waiting edit back into it. One tab sends at a time (Web Locks). A newer edit of a form whose save hasn't gone yet replaces it in place.
+
+`rebase` matters when someone keeps editing while a save is waiting or on its way. The next save of the same form was made at the version the first one started from; once the first lands, the queue reads the new version from the page it answered with (`from`, a dot path in its props) and writes it into the next save's body (`field`). Without it, that next save meets a conflict the person didn't cause. It's safe either way: nothing is overwritten.
 
 `useOfflineQueue(offline.saves)` gives the state for a status pill: `pending`, `syncing`, `failed`, `conflicted`, every save, and `durable`.
 
@@ -282,7 +285,7 @@ npx vite preview demo
 
 Open a note, then its edit page. Press **Go offline**, go back to the note (a saved copy, marked stale), edit it and save (it waits on the device, through a reload too). Press **Change this note on the server**, then **Go online**: the save comes back as a conflict. Choose.
 
-| Stale copy | Waiting save | Conflict | Resolved (keep mine) |
+| Stale copy | Waiting save | Conflict | Resolved and sent (keep mine) |
 | --- | --- | --- | --- |
 | ![](docs/demo-stale.png) | ![](docs/demo-queued.png) | ![](docs/demo-conflict.png) | ![](docs/demo-resolved.png) |
 

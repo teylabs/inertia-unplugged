@@ -9,7 +9,7 @@
 import { type VisitOptions } from '@inertiajs/core';
 import { type Ref, type ShallowRef } from 'vue';
 import type { StalePage, StoredPages } from '../offline/pages.js';
-import { type ConflictRule, type QueuedSave, type QueueSnapshot, type SaveMethod, type SaveQueue, type SaveState } from '../offline/queue.js';
+import { type ConflictRule, type QueuedSave, type QueueSnapshot, type RebaseRule, type SaveMethod, type SaveQueue, type SaveState } from '../offline/queue.js';
 import { type OnlineTarget } from '../pwa/online.js';
 import { type InstallOutcome, type InstallTarget } from '../pwa/install-prompt.js';
 /**
@@ -66,6 +66,13 @@ export interface OfflineFormOptions<T extends object> {
     data?: (fields: T) => Record<string, unknown>;
     /** How this server says "changed since you loaded it". Default: 409, or an error named `conflict`. */
     conflict?: Partial<ConflictRule>;
+    /**
+     * Where the version is in the page a save answers with, and in the body,
+     * such as `{ from: 'note.version', field: 'version' }`. An edit queued
+     * while an earlier save of this form is still on its way then goes at the
+     * version that save brought back, not as a false conflict.
+     */
+    rebase?: RebaseRule;
     /** The server's copy as form fields, from the page's props. Used by `takeTheirs()` and `edit()`. */
     fresh?: () => T;
     /** Fetch the server's copy again. Default `router.reload()`. */

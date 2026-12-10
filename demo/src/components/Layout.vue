@@ -11,6 +11,19 @@ const queue = useOfflineQueue(offline.saves);
 const stale = useStalePage(offline.pages);
 const { canInstall, installed, install } = useInstallPrompt();
 
+// Close the loop: say so when a waiting save reaches the server.
+const sent = ref(false);
+let hide: ReturnType<typeof setTimeout> | undefined;
+onScopeDispose(
+    offline.saves.onSettled(({ outcome }) => {
+        if (outcome === 'synced') {
+            sent.value = true;
+            clearTimeout(hide);
+            hide = setTimeout(() => (sent.value = false), 4000);
+        }
+    }),
+);
+
 const held = computed(() => queue.value.saves.find((save) => save.state === 'conflict' || save.state === 'failed'));
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
 
@@ -46,6 +59,7 @@ async function reset() {
             <code>@teylabs/inertia-unplugged</code>. There is no server, so <strong>Go offline</strong> stands in for
             losing the network: visited pages come back as saved copies, and edits wait on this device.
         </p>
+        <p v-if="sent" class="notice ok" role="status" data-testid="sent">Sent. Your saved edit reached the server.</p>
         <p v-if="stale" class="notice stale" data-testid="stale-banner">
             You're offline. This is the copy saved at {{ time(stale.savedAt) }}, and it may be out of date.
         </p>

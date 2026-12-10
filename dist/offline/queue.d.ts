@@ -43,6 +43,21 @@ export interface ConflictRule {
     errors: string[];
 }
 export declare const defaultConflictRule: ConflictRule;
+/**
+ * Where a landed save's new version is, so the next queued save of the same
+ * form goes at it. Plain data, stored with each save.
+ *
+ * A save queued while an earlier one of the same form is still unsent or on
+ * the wire was made at the version the earlier one started from. Without
+ * this, it reaches the server at that old version and comes back as a
+ * conflict the person didn't cause.
+ */
+export interface RebaseRule {
+    /** Dot path to the new version in the props of the page the save answered with, such as `note.version`. */
+    from: string;
+    /** Dot path to the version in the request body, such as `version` or `lock_version`. */
+    field: string;
+}
 export interface SaveProblem {
     /** `validation`: the page came back with errors. `http`: a 4xx or 5xx. `signed-out`: the replay landed on a page with no signed-in scope. `error`: anything else. */
     reason: 'conflict' | 'validation' | 'http' | 'signed-out' | 'error';
@@ -64,6 +79,8 @@ export interface QueuedSave {
     fields?: Record<string, unknown>;
     /** The version of the record the edit was made from. */
     base: string | number | null;
+    /** How to move the next save of this form onto the version this one brings back. */
+    rebase?: RebaseRule;
     /** The page the form was on, for a "resolve" link. */
     page: string | null;
     conflict: ConflictRule;
@@ -84,6 +101,8 @@ export interface SaveInput {
     fields?: Record<string, unknown>;
     base?: string | number | null;
     conflict?: Partial<ConflictRule>;
+    /** Move the next save of this form onto the version this one brings back. See `RebaseRule`. */
+    rebase?: RebaseRule;
     /**
      * Put the save straight into `conflict`, as when an online save came back
      * as one: the person chooses here too, rather than in a second UI.

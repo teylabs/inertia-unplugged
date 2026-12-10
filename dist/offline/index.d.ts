@@ -6,7 +6,7 @@ export { memoryStore, deviceStore, type DeviceStore } from './storage.js';
 export { currentPage, notePage, onPage, watchCurrentPage, type PageArrival } from './current-page.js';
 export type { HttpClientLike, HttpRequestLike, HttpResponseLike } from './http.js';
 export { storedPages, type StalePage, type StoredPage, type StoredPages, type StoredPagesOptions } from './pages.js';
-export { defaultConflictRule, saveQueue, type ConflictRule, type NetworkStatus, type QueuedSave, type QueueSnapshot, type SaveInput, type SaveMethod, type SaveProblem, type SaveQueue, type SaveQueueOptions, type SaveState, type Settled, } from './queue.js';
+export { defaultConflictRule, saveQueue, type ConflictRule, type NetworkStatus, type QueuedSave, type QueueSnapshot, type RebaseRule, type SaveInput, type SaveMethod, type SaveProblem, type SaveQueue, type SaveQueueOptions, type SaveState, type Settled, } from './queue.js';
 export interface OfflineOptions {
     /**
      * Whose data a page holds, usually the signed-in user's id. Stored pages

@@ -15,6 +15,7 @@ export {
     type NetworkStatus,
     type QueuedSave,
     type QueueSnapshot,
+    type RebaseRule,
     type SaveInput,
     type SaveMethod,
     type SaveProblem,

@@ -18,6 +18,8 @@ const save = useOfflineForm(form, {
     key: `note:${props.note?.id ?? 'new'}`,
     base: () => props.note?.version ?? null,
     data: (fields) => ({ ...fields, version: props.note?.version ?? 0 }),
+    // A save that lands answers with the note's page: an edit queued behind it goes at that version.
+    rebase: { from: 'note.version', field: 'version' },
     fresh: () => fieldsOf(props.note),
     onSynced: () => router.visit(props.note ? `/notes/${props.note.id}` : '/'),
 });
