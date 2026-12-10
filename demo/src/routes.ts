@@ -57,6 +57,12 @@ export const routes = new LocalRouter()
             return errors(input.failures, `/notes/${params.note}/edit`);
         }
 
+        // The stale-write check a real server makes. `conflict` is the key a
+        // queued save looks for by default, so this needs no configuration.
+        if (Number(body.version) !== findNote(params.note)?.version) {
+            return errors({ conflict: 'This note changed on the server since you started editing it.' }, `/notes/${params.note}/edit`);
+        }
+
         saveNote({ ...input, id: params.note });
 
         return redirect(`/notes/${params.note}`);

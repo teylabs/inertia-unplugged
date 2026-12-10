@@ -1,9 +1,24 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { useInstallPrompt, useOnline } from '@teylabs/inertia-unplugged/vue';
+import { useInstallPrompt, useOfflineQueue, useStalePage } from '@teylabs/inertia-unplugged/vue';
+import { computed, onScopeDispose, ref } from 'vue';
+import { network, offline } from '../offline';
 
-const online = useOnline();
+const online = ref(network.online);
+onScopeDispose(network.subscribe((value) => (online.value = value)));
+
+const queue = useOfflineQueue(offline.saves);
+const stale = useStalePage(offline.pages);
 const { canInstall, installed, install } = useInstallPrompt();
+
+const held = computed(() => queue.value.saves.find((save) => save.state === 'conflict' || save.state === 'failed'));
+const time = (iso: string) => new Date(iso).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+
+async function reset() {
+    await offline.saves.clear();
+    await offline.signOut();
+    router.post('/reset');
+}
 </script>
 
 <template>
@@ -11,19 +26,39 @@ const { canInstall, installed, install } = useInstallPrompt();
         <header class="top">
             <Link href="/" class="brand"><img src="/icon-192.png" alt="" />Field Notes</Link>
             <span class="spacer" />
-            <span class="pill" :class="online ? 'online' : 'offline'" data-testid="online-status">
-                <span class="dot" />{{ online ? 'Online' : 'Offline — still working' }}
+            <span v-if="queue.conflicted > 0" class="pill conflict" data-testid="queue-status">
+                <span class="dot" />{{ queue.conflicted }} {{ queue.conflicted === 1 ? 'save needs' : 'saves need' }} your choice
             </span>
+            <span v-else-if="queue.syncing" class="pill" data-testid="queue-status"><span class="dot" />Syncing…</span>
+            <span v-else-if="queue.pending > 0" class="pill offline" data-testid="queue-status">
+                <span class="dot" />{{ queue.pending }} {{ queue.pending === 1 ? 'save' : 'saves' }} waiting
+            </span>
+            <span class="pill" :class="online ? 'online' : 'offline'" data-testid="online-status">
+                <span class="dot" />{{ online ? 'Online' : 'Offline' }}
+            </span>
+            <button class="button ghost" data-testid="network-switch" @click="network.set(!online)">
+                {{ online ? 'Go offline' : 'Go online' }}
+            </button>
             <button v-if="canInstall && !installed" class="button ghost" @click="install">Install app</button>
         </header>
         <p class="banner">
             Every page here is a real Inertia page, answered in your browser by
-            <code>@teylabs/inertia-unplugged</code>. There is no server: turn off your network and keep clicking.
+            <code>@teylabs/inertia-unplugged</code>. There is no server, so <strong>Go offline</strong> stands in for
+            losing the network: visited pages come back as saved copies, and edits wait on this device.
+        </p>
+        <p v-if="stale" class="notice stale" data-testid="stale-banner">
+            You're offline. This is the copy saved at {{ time(stale.savedAt) }}, and it may be out of date.
+        </p>
+        <p v-if="held && held.page && held.page !== $page.url" class="notice conflict">
+            A saved edit needs your choice. <Link :href="held.page">Open it</Link>
+        </p>
+        <p v-if="!queue.durable && queue.pending > 0" class="notice">
+            This browser won't keep the waiting saves through a reload.
         </p>
         <slot />
         <p class="foot">
             Inertia Unplugged is an experiment. Sample data is invented and lives in this browser only.
-            <a href="#" @click.prevent="router.post('/reset')">Reset sample data</a>
+            <a href="#" @click.prevent="reset">Reset sample data</a>
         </p>
     </div>
 </template>

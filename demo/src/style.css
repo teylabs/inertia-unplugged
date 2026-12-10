@@ -47,3 +47,17 @@ input, textarea { font: inherit; font-weight: 400; padding: 9px 11px; border-rad
 textarea { min-height: 140px; }
 .error { color: #b3261e; font-weight: 400; font-size: 0.85rem; }
 .foot { margin-top: 36px; font-size: 0.8rem; color: var(--muted); }
+.pill.conflict { border-color: #e7b9b5; background: #fdeeed; color: #9b2a21; }
+.pill.conflict .dot { background: #b3261e; }
+.notice { margin: 10px 0; padding: 10px 14px; border-radius: 10px; font-size: 0.9rem; line-height: 1.45; background: #fff4e8; color: #6e3d0c; border: 1px solid #e9c9a6; }
+.notice.conflict { background: #fdeeed; color: #7c231b; border-color: #e7b9b5; }
+.notice.ok { background: #eaf5ee; color: #1f5434; border-color: #bcdcc7; }
+.choice { background: var(--card); border: 1px solid #e7b9b5; border-radius: 12px; padding: 16px; margin: 12px 0 18px; }
+.choice h2 { margin: 0 0 6px; font-size: 1.05rem; color: #7c231b; }
+.choice p { margin: 0 0 12px; color: var(--muted); font-size: 0.9rem; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.compare div { border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 0.85rem; white-space: pre-wrap; line-height: 1.45; }
+.compare strong { display: block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 4px; }
+.button.quiet { background: transparent; color: var(--ink); border-color: var(--line); }
+.demo { margin-top: 28px; padding: 12px 14px; border: 1px dashed #c9c1b1; border-radius: 10px; font-size: 0.85rem; color: var(--muted); }
+.demo button { margin-top: 8px; }

@@ -10,3 +10,4 @@
  */
 export * from './local-pages/index.js';
 export * from './pwa/index.js';
+export * from './offline/index.js';
