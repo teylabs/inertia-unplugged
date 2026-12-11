@@ -10,7 +10,7 @@ Going offline has always meant a lot of friction: a service worker, a web manife
 | --- | --- |
 | ![The demo online](docs/demo-online.png) | ![An edit made offline, held because the note changed on the server, with the choice to keep mine, take theirs or edit](docs/demo-conflict.png) |
 
-The screenshots show the [demo](#the-demo): real Inertia pages with no server. In the second, a note was edited offline, changed on the "server" meanwhile, and the edit came back online as a conflict that waits for a choice instead of overwriting.
+**[Try the live demo at unplugged.teylabs.com](https://unplugged.teylabs.com)**: real Inertia pages with no server. In the second, a note was edited offline, changed on the "server" meanwhile, and the edit came back online as a conflict that waits for a choice instead of overwriting.
 
 ## What "offline-friendly" covers
 
@@ -274,6 +274,8 @@ Anything else the server refuses is `failed`, kept with its reason for `save.ret
 For a page that needs its own handling, the queue is plain JavaScript: `offline.saves.enqueue()`, `flush()`, `resend()`, `retry()`, `discard()`, `forKey()`, `subscribe()` and `onSettled()`.
 
 ## The demo
+
+Live at **[unplugged.teylabs.com](https://unplugged.teylabs.com)**, rebuilt from main on every merge. Open it, switch **Go offline**, and reload: it still works.
 
 `demo/` is a static Vite + Vue app, "Field Notes", with invented sample data in `localStorage` and no server. Every screen is a real Inertia page answered by local pages, and a one-line service worker makes it open offline. A **Go offline** switch stands in for losing the network, and each note's edit page has a **Change this note on the server** control that stands in for someone else's save.
 
