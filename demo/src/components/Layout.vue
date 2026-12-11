@@ -5,7 +5,14 @@ import { computed, onScopeDispose, ref } from 'vue';
 import { network, offline } from '../offline';
 
 const online = ref(network.online);
-onScopeDispose(network.subscribe((value) => (online.value = value)));
+// The switch only stands in for losing the network; with none at all it can't bring it back.
+const device = ref(navigator.onLine);
+onScopeDispose(
+    network.subscribe((value) => {
+        online.value = value;
+        device.value = navigator.onLine;
+    }),
+);
 
 const queue = useOfflineQueue(offline.saves);
 const stale = useStalePage(offline.pages);
@@ -49,7 +56,7 @@ async function reset() {
             <span class="pill" :class="online ? 'online' : 'offline'" data-testid="online-status">
                 <span class="dot" />{{ online ? 'Online' : 'Offline' }}
             </span>
-            <button class="button ghost" data-testid="network-switch" @click="network.set(!online)">
+            <button v-if="device" class="button ghost" data-testid="network-switch" @click="network.set(!online)">
                 {{ online ? 'Go offline' : 'Go online' }}
             </button>
             <button v-if="canInstall && !installed" class="button ghost" @click="install">Install app</button>
