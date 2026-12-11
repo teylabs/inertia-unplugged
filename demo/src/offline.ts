@@ -5,13 +5,20 @@ import { createOffline, type NetworkStatus } from '@teylabs/inertia-unplugged';
  * The demo has no server, so a network switch stands in for one: while it is
  * off, every Inertia request fails as a dropped connection would. Everything
  * below it (stored pages, the save queue) is the real package, unchanged.
+ *
+ * A device that really loses its network counts as offline too, so a visitor
+ * who opens the demo with no signal sees it say so.
  */
 const listeners = new Set<(online: boolean) => void>();
 let online = sessionStorage.getItem('inertia-unplugged-demo:offline') === null;
 
+const announce = () => listeners.forEach((listener) => listener(network.online));
+window.addEventListener('online', announce);
+window.addEventListener('offline', announce);
+
 export const network: NetworkStatus & { set(online: boolean): void } = {
     get online() {
-        return online;
+        return online && navigator.onLine;
     },
     subscribe(listener) {
         listeners.add(listener);
@@ -27,7 +34,7 @@ export const network: NetworkStatus & { set(online: boolean): void } = {
             sessionStorage.setItem('inertia-unplugged-demo:offline', '1');
         }
 
-        listeners.forEach((listener) => listener(online));
+        announce();
     },
 };
 
