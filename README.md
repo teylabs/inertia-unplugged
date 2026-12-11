@@ -4,7 +4,7 @@
 
 Going offline has always meant a lot of friction: a service worker, a web manifest, an install prompt, a sync layer, and a way to answer page visits when the server can't. Inertia Unplugged turns that into a small, guided step you take one page or one form at a time. It's an opt-in toolkit with a framework-agnostic core and a Vue 3 adapter.
 
-> **Status: experiment.** The API may change between 0.x releases. It isn't on npm yet; install it from GitHub (see [Install](#install)).
+> **Status: experiment.** The API may change between 0.x releases. Install it from npm (see [Install](#install)).
 
 | Online | A queued save that met a newer server copy |
 | --- | --- |
@@ -39,10 +39,10 @@ Going offline has always meant a lot of friction: a service worker, a web manife
 ## Install
 
 ```sh
-npm install github:teylabs/inertia-unplugged#v0.2.1
+npm install @teylabs/inertia-unplugged
 ```
 
-The package name is `@teylabs/inertia-unplugged`. Built JavaScript (`dist/`) is committed, so a git install needs no build step and works with `ignore-scripts=true`. Peer dependencies: `@inertiajs/core` 3.x and, for the Vue adapter, `vue` 3.4 or later.
+Built JavaScript (`dist/`) is also committed, so a git install such as `npm install github:teylabs/inertia-unplugged#v0.2.2` works too, with no build step and with `ignore-scripts=true`. Peer dependencies: `@inertiajs/core` 3.x and, for the Vue adapter, `vue` 3.4 or later.
 
 > ⚠ **Keep one copy of `@inertiajs/core`.** `http.setClient()` sets a module-level variable inside the core. If your bundler resolves two copies, the local client goes onto the wrong one, every visit hits the network, and nothing errors. In Vite: `resolve: { dedupe: ['@inertiajs/core'] }`.
 

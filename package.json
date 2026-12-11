@@ -1,6 +1,6 @@
 {
     "name": "@teylabs/inertia-unplugged",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "description": "Experiment: make Inertia apps offline-friendly, one page or form at a time. Local pages (the Inertia server protocol in the browser), an app-shell service worker, install prompt and online status, with a Vue 3 adapter.",
     "license": "MIT",
     "type": "module",
