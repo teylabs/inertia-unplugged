@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { useOfflineForm } from '@teylabs/inertia-unplugged/vue';
-import { computed, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { offline } from '../../offline';
 import { changeOnServer, type Note } from '../../store';
 
@@ -32,11 +32,14 @@ watch(
     (state) => {
         if (state === 'conflict') {
             router.reload({ only: ['note'] });
+            // On a phone the choice sits below the fold: bring it to where the person is looking.
+            void nextTick(() => choice.value?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
         }
     },
     { immediate: true },
 );
 
+const choice = ref<HTMLElement | null>(null);
 const mine = computed(() => save.save.value?.fields as ReturnType<typeof fieldsOf> | undefined);
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
 
@@ -53,7 +56,7 @@ function simulateChange() {
         <p class="sub"><Link :href="note ? `/notes/${note.id}` : '/'">← Back</Link></p>
         <h1>{{ note ? 'Edit note' : 'New note' }}</h1>
 
-        <section v-if="save.state.value === 'conflict' && mine" class="choice" data-testid="conflict">
+        <section v-if="save.state.value === 'conflict' && mine" ref="choice" class="choice" data-testid="conflict">
             <h2>This note changed on the server</h2>
             <p>
                 Your edit from {{ time(save.save.value!.createdAt) }} was made on an older copy, so it hasn't been sent.
