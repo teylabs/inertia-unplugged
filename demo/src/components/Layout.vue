@@ -31,6 +31,11 @@ onScopeDispose(
     }),
 );
 
+// A page never visited has no saved copy, so an offline visit to it fails. Say why instead of doing nothing.
+const unsaved = ref(false);
+onScopeDispose(router.on('networkError', () => void (unsaved.value = true)));
+onScopeDispose(router.on('navigate', () => void (unsaved.value = false)));
+
 const held = computed(() => queue.value.saves.find((save) => save.state === 'conflict' || save.state === 'failed'));
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
 
@@ -68,7 +73,11 @@ async function reset() {
         </p>
         <p v-if="sent" class="notice ok" role="status" data-testid="sent">Sent. Your saved edit reached the server.</p>
         <p v-if="stale" class="notice stale" data-testid="stale-banner">
-            You're offline. This is the copy saved at {{ time(stale.savedAt) }}, and it may be out of date.
+            <template v-if="!online">You're offline. </template>This is the copy saved at {{ time(stale.savedAt) }}, and it
+            may be out of date.
+        </p>
+        <p v-if="unsaved" class="notice stale" role="status" data-testid="unsaved">
+            That page isn't saved on this device yet. Open it once while online to read it offline.
         </p>
         <p v-if="held && held.page && held.page !== $page.url" class="notice conflict">
             A saved edit needs your choice. <Link :href="held.page">Open it</Link>
