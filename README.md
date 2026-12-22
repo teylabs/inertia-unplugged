@@ -33,6 +33,7 @@ Going offline has always meant a lot of friction: a service worker, a web manife
 - **No sign-in or CSRF refresh before a replay.** A queued save is sent with the session the browser has when the network returns. If the session expired (Laravel answers 419, or the replay lands on a sign-in page), the save is marked failed with that reason and kept; the person signs in and presses retry. The package doesn't sign anyone in or fetch a fresh token for you.
 - **Not exactly-once.** If the network drops after the server applied a save but before the answer arrived, the save is sent again with the same `Idempotency-Key`. A server that honours the key, or checks a version, handles that; one that does neither may apply it twice.
 - **Storage can be evicted.** Safari deletes a site's storage after about seven days without a visit unless the site is installed to the home screen, and any browser may clear it under storage pressure. Queued saves and stored pages go with it. Where IndexedDB is refused outright (some private windows), the queue runs in memory and says so (`durable: false`).
+- **On iOS, an installed app starts empty.** A web app added to the home screen gets its own storage, separate from Safari's, so the service worker, stored pages and waiting saves from Safari don't carry over. Its first launch needs a network; after one online launch it opens offline. Tell people to open it once with signal before they rely on it in the field.
 - **No file uploads in the queue.** Saves are stored as JSON. A form carrying a `File` should stay online-only.
 - **No server-side effects are queued on purpose.** Anything that reaches another person (sending, paying, emailing) should stay online-only; queue edits, not actions.
 
@@ -208,7 +209,7 @@ const stale = useStalePage(offline.pages)
 </script>
 
 <template>
-    <p v-if="stale">You're offline. This is the copy from {{ new Date(stale.savedAt).toLocaleTimeString() }}.</p>
+    <p v-if="stale">This is the copy saved at {{ new Date(stale.savedAt).toLocaleTimeString() }}, and it may be out of date.</p>
 </template>
 ```
 
